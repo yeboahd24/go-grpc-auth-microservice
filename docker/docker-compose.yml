@@ -1,0 +1,93 @@
+
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: authdb
+      POSTGRES_USER: authuser
+      POSTGRES_PASSWORD: authpass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authuser -d authdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - auth-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  notification-service:
+    build:
+      context: ../notification-service
+      dockerfile: Dockerfile
+    environment:
+      - SERVER_PORT=50052
+      - SMTP_HOST=live.smtp.mailtrap.io
+      - SMTP_PORT=587
+      - SMTP_USERNAME=your_mailtrap_username
+      - SMTP_PASSWORD=your_mailtrap_password
+      - SMTP_FROM_EMAIL=noreply@yourapp.com
+    ports:
+      - "50052:50052"
+    networks:
+      - auth-network
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ../auth-service
+      dockerfile: Dockerfile
+    environment:
+      - SERVER_PORT=50051
+      - DATABASE_HOST=postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USER=authuser
+      - DATABASE_PASSWORD=authpass
+      - DATABASE_DBNAME=authdb
+      - DATABASE_SSLMODE=disable
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=""
+      - REDIS_DB=0
+      - JWT_ACCESS_SECRET=your-super-secret-access-key-change-this-in-production
+      - JWT_REFRESH_SECRET=your-super-secret-refresh-key-change-this-in-production
+      - JWT_ACCESS_TTL=15
+      - JWT_REFRESH_TTL=7
+      - RATE_LIMIT_MAX_ATTEMPTS=5
+      - RATE_LIMIT_WINDOW_SEC=300
+      - NOTIFICATION_SERVICE_HOST=notification-service
+      - NOTIFICATION_SERVICE_PORT=50052
+    ports:
+      - "50051:50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      notification-service:
+        condition: service_started
+    networks:
+      - auth-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  auth-network:
+    driver: bridge

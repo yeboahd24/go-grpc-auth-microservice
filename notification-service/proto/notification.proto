@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package notification;
+
+option go_package = "github.com/auth-platform/notification-service/proto";
+
+service NotificationService {
+  rpc SendOTP(SendOTPRequest) returns (SendOTPResponse);
+}
+
+message SendOTPRequest {
+  string email = 1;
+  string otp = 2;
+  string purpose = 3;
+}
+
+message SendOTPResponse {
+  bool success = 1;
+  string message = 2;
+}
